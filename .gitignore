@@ -1,0 +1,28 @@
+# ---- .NET (backend) ----
+[Bb]in/
+[Oo]bj/
+*.user
+backend/data/
+data/
+appsettings.Development.json
+*.Development.json
+
+# ---- Node / Angular (frontend) ----
+node_modules/
+dist/
+.angular/
+/frontend/.angular/cache
+npm-debug.log
+yarn-error.log
+*.log
+
+# ---- Editors / OS ----
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# ---- Repo housekeeping ----
+*.bak
+frontend/.git.bak/

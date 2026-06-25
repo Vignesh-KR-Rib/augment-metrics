@@ -1,0 +1,21 @@
+/* You can add global styles to this file, and also import other style files */
+
+html, body { margin: 0; padding: 0; }
+body { background: #0f1419; }
+
+/* ngx-charts overrides: default text colors are designed for light backgrounds. */
+/* HTML legend (color-swatch labels rendered outside the SVG) */
+.chart-legend {
+  .legend-title-text,
+  .legend-label-text { color: #ffffff !important; }
+  .legend-label:hover .legend-label-text { color: #ffffff !important; opacity: 0.85; }
+}
+
+/* SVG axis ticks, axis titles, and any other in-chart text */
+.chart-host {
+  text { fill: #ffffff !important; }
+  /* axis lines are also dark — soften them to match the panel border */
+  .gridline-path,
+  .axis path.domain,
+  .axis .tick line { stroke: rgba(255, 255, 255, 0.18) !important; }
+}

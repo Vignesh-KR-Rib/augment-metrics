@@ -1,0 +1,300 @@
+<header class="topbar">
+  <h1>{{ title }}</h1>
+  <div class="status">
+    @if (today()) { <span class="muted">Server today (UTC): {{ today() }}</span> }
+    @if (loading()) { <span class="badge loading">loading…</span> }
+    @if (cachedDays().length > 0) { <span class="badge cached">cached: {{ cachedDays().length }}</span> }
+    @if (fetchedDays().length > 0) { <span class="badge fetched">fetched: {{ fetchedDays().length }}</span> }
+  </div>
+</header>
+
+@if (error()) { <div class="error">{{ error() }}</div> }
+
+<section class="controls">
+  <div class="control-group">
+    <div class="control-header">
+      <label class="control-label">Date range (UTC)</label>
+      <button type="button" class="link" title="Clear saved filters" (click)="resetFilters()">reset</button>
+    </div>
+    <div class="presets">
+      <button type="button" [class.active]="preset() === '7'"  (click)="applyPreset('7')">Last 7 days</button>
+      <button type="button" [class.active]="preset() === '30'" (click)="applyPreset('30')">Last 30 days</button>
+      <button type="button" [class.active]="preset() === '90'" (click)="applyPreset('90')">Last 90 days</button>
+      <button type="button" [class.active]="preset() === 'custom'" (click)="preset.set('custom')">Custom</button>
+    </div>
+    <div class="date-inputs">
+      <label>From <input type="date" [max]="maxTo()" [ngModel]="from()" (ngModelChange)="from.set($event); onCustomChange()" /></label>
+      <label>To <input type="date" [max]="maxTo()" [ngModel]="to()" (ngModelChange)="to.set($event); onCustomChange()" /></label>
+    </div>
+  </div>
+
+  <div class="control-group">
+    <div class="control-header">
+      <label class="control-label">Users ({{ selectedUsers().length || 'all' }})</label>
+      @if (selectedUsers().length > 0) {
+        <button type="button" class="link" (click)="clearSelection('users')">clear</button>
+      }
+    </div>
+    <input type="search" class="search" placeholder="Search users…"
+           [ngModel]="userSearch()" (ngModelChange)="userSearch.set($event)"
+           [attr.aria-label]="'Search users'" />
+    <div class="multi-select" [attr.aria-label]="'Users filter'">
+      @for (u of visibleUsers(); track u) {
+        <label class="chip">
+          <input type="checkbox" [checked]="selectedUsers().includes(u)"
+                 (change)="toggleSelection('users', u, $any($event.target).checked)" />
+          <span>{{ u }}</span>
+        </label>
+      } @empty {
+        <span class="muted">
+          @if (allUsers().length === 0) { No users in current range. }
+          @else { No users match "{{ userSearch() }}". }
+        </span>
+      }
+    </div>
+  </div>
+
+  <div class="control-group">
+    <div class="control-header">
+      <label class="control-label">Models ({{ selectedModels().length || 'all' }})</label>
+      @if (selectedModels().length > 0) {
+        <button type="button" class="link" (click)="clearSelection('models')">clear</button>
+      }
+    </div>
+    <input type="search" class="search" placeholder="Search models…"
+           [ngModel]="modelSearch()" (ngModelChange)="modelSearch.set($event)"
+           [attr.aria-label]="'Search models'" />
+    <div class="multi-select" [attr.aria-label]="'Models filter'">
+      @for (m of visibleModels(); track m) {
+        <label class="chip">
+          <input type="checkbox" [checked]="selectedModels().includes(m)"
+                 (change)="toggleSelection('models', m, $any($event.target).checked)" />
+          <span>{{ m }}</span>
+        </label>
+      } @empty {
+        <span class="muted">
+          @if (allModels().length === 0) { No models in current range. }
+          @else { No models match "{{ modelSearch() }}". }
+        </span>
+      }
+    </div>
+  </div>
+</section>
+
+<section class="saved-filters">
+  <div class="control-header">
+    <label class="control-label">Saved filters</label>
+  </div>
+  <form class="save-row" (submit)="$event.preventDefault(); saveCurrentFilter()">
+    <input type="text" class="search" placeholder="Filter name…"
+           [ngModel]="newFilterName()" (ngModelChange)="newFilterName.set($event)"
+           name="filter-name" [attr.aria-label]="'New filter name'" />
+    <button type="submit" class="primary" [disabled]="!newFilterName().trim()">Save current</button>
+  </form>
+  <div class="saved-list">
+    @for (f of savedFilters(); track f.name) {
+      <span class="saved-chip">
+        <button type="button" class="apply" (click)="applySavedFilter(f.name)"
+                [title]="'Users: ' + (f.users.length || 'all') + ', Models: ' + (f.models.length || 'all')">
+          {{ f.name }}
+          <span class="meta">({{ f.users.length || 'all' }}u / {{ f.models.length || 'all' }}m)</span>
+        </button>
+        <button type="button" class="del" (click)="deleteSavedFilter(f.name)" [attr.aria-label]="'Delete ' + f.name">×</button>
+      </span>
+    } @empty {
+      <span class="muted">No saved filters yet. Pick users/models above, name the filter, and click Save current.</span>
+    }
+  </div>
+</section>
+
+@if (!loading() && filtered().length === 0) {
+  <section class="empty">
+    <h2>No data for the selected range</h2>
+    <p>The Augment API returned zero records for these days, or your filters exclude everything.
+       Try widening the date range or clearing filters.</p>
+  </section>
+} @else {
+  <section class="summary-cards">
+    <div class="stat-card">
+      <span class="stat-label">Avg credits / day</span>
+      <span class="stat-value">{{ averageCreditsPerDay() | number:'1.2-2' }}</span>
+      <span class="stat-sub">over {{ rangeDays() }} day{{ rangeDays() === 1 ? '' : 's' }}</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">Total credits</span>
+      <span class="stat-value">{{ totalCredits() | number:'1.2-2' }}</span>
+      <span class="stat-sub">{{ filtered().length | number }} record{{ filtered().length === 1 ? '' : 's' }}</span>
+    </div>
+  </section>
+
+  <section class="charts">
+    <article class="chart">
+      <h3>Total credits per day</h3>
+      <div class="chart-host chart-host--timeline">
+        <ngx-charts-line-chart
+          [results]="creditsPerDay()"
+          [scheme]="chartScheme"
+          [xAxis]="true" [yAxis]="true"
+          [showXAxisLabel]="true" [showYAxisLabel]="true"
+          xAxisLabel="Date (UTC)" yAxisLabel="Credits"
+          [autoScale]="true" [roundDomains]="true"
+          [timeline]="true">
+        </ngx-charts-line-chart>
+      </div>
+    </article>
+
+    <article class="chart">
+      <h3>Model usage over time (top {{ topModelsN }} + Other)</h3>
+      <div class="chart-host chart-host--timeline">
+        <ngx-charts-line-chart
+          [results]="modelUsageOverTime()"
+          [scheme]="chartScheme"
+          [xAxis]="true" [yAxis]="true"
+          [showXAxisLabel]="true" [showYAxisLabel]="true"
+          xAxisLabel="Date (UTC)" yAxisLabel="Credits"
+          [legend]="true" legendTitle="Model"
+          [autoScale]="true" [roundDomains]="true"
+          [timeline]="true">
+        </ngx-charts-line-chart>
+      </div>
+    </article>
+
+    <article class="chart full-width">
+      <div class="chart-header">
+        <h3>Credits per day, by model (top {{ topModelsN }} + Other)</h3>
+        <div class="chart-toolbar">
+          <button type="button" class="page-btn" (click)="pageByModel(-1)"
+                  [disabled]="!canPageByModel(-1)" title="Show previous {{ byModelPageSize }} days">‹ Prev {{ byModelPageSize }}</button>
+          <button type="button" class="page-btn" (click)="pageByModel(1)"
+                  [disabled]="!canPageByModel(1)" title="Show next {{ byModelPageSize }} days">Next {{ byModelPageSize }} ›</button>
+          <label class="inline-date">From
+            <input type="date" [min]="from()" [max]="to()"
+                   [ngModel]="byModelFrom()" (ngModelChange)="byModelFrom.set($event)" />
+          </label>
+          <label class="inline-date">To
+            <input type="date" [min]="from()" [max]="to()"
+                   [ngModel]="byModelTo()" (ngModelChange)="byModelTo.set($event)" />
+          </label>
+          <button type="button" class="link" (click)="resetByModelRange()">reset range</button>
+          @if (hiddenModels().size > 0) {
+            <button type="button" class="link" (click)="showAllModels()">show all</button>
+          }
+        </div>
+      </div>
+      <div class="chart-legend" role="group" aria-label="Toggle models">
+        @for (m of stackedByModelLegendItems(); track m.name) {
+          <button type="button" class="legend-chip"
+                  [class.off]="hiddenModels().has(m.name)"
+                  (click)="toggleModel(m.name)"
+                  [attr.aria-pressed]="!hiddenModels().has(m.name)">
+            <span class="dot" [style.background]="m.color"></span>
+            <span class="label">{{ m.name }}</span>
+          </button>
+        } @empty {
+          <span class="muted">No data in selected sub-range.</span>
+        }
+      </div>
+      <div class="chart-host chart-host--tall">
+        <ngx-charts-bar-vertical-2d
+          [results]="stackedByModelDisplay()"
+          [customColors]="modelCustomColors()"
+          [xAxis]="true" [yAxis]="true"
+          [showXAxisLabel]="true" [showYAxisLabel]="true"
+          xAxisLabel="Date (UTC)" yAxisLabel="Credits"
+          [legend]="false"
+          [roundDomains]="true">
+        </ngx-charts-bar-vertical-2d>
+      </div>
+    </article>
+
+    <article class="chart full-width">
+      <h3>User credit usage over time (top {{ topUsersTimeN }} + Other)</h3>
+      <div class="chart-toolbar">
+        @if (hiddenUsers().size > 0) {
+          <button type="button" class="link" (click)="showAllUsers()">show all</button>
+        }
+      </div>
+      <div class="chart-legend" role="group" aria-label="Toggle users">
+        @for (u of userUsageLegendItems(); track u.name) {
+          <button type="button" class="legend-chip"
+                  [class.off]="hiddenUsers().has(u.name)"
+                  (click)="toggleUser(u.name)"
+                  [attr.aria-pressed]="!hiddenUsers().has(u.name)">
+            <span class="dot" [style.background]="u.color"></span>
+            <span class="label">{{ u.name }}</span>
+          </button>
+        } @empty {
+          <span class="muted">No data in selected range.</span>
+        }
+      </div>
+      <div class="chart-host chart-host--timeline chart-host--tall">
+        <ngx-charts-line-chart
+          [results]="userUsageDisplay()"
+          [customColors]="userCustomColors()"
+          [xAxis]="true" [yAxis]="true"
+          [showXAxisLabel]="true" [showYAxisLabel]="true"
+          xAxisLabel="Date (UTC)" yAxisLabel="Credits"
+          [legend]="false"
+          [autoScale]="true" [roundDomains]="true"
+          [timeline]="true">
+        </ngx-charts-line-chart>
+      </div>
+    </article>
+
+    <article class="chart">
+      <h3>Total credits per model</h3>
+      <div class="chart-host">
+        <ngx-charts-bar-horizontal
+          [results]="creditsByModel()"
+          [scheme]="chartScheme"
+          [xAxis]="true" [yAxis]="true"
+          [showXAxisLabel]="true" [showYAxisLabel]="false"
+          xAxisLabel="Credits"
+          [roundDomains]="true">
+        </ngx-charts-bar-horizontal>
+      </div>
+    </article>
+
+    <article class="chart">
+      <h3>Top {{ topUsersN }} users by total credits</h3>
+      <div class="chart-host">
+        <ngx-charts-bar-horizontal
+          [results]="distribution()"
+          [scheme]="chartScheme"
+          [xAxis]="true" [yAxis]="true"
+          [showXAxisLabel]="true" [showYAxisLabel]="false"
+          xAxisLabel="Credits"
+          [roundDomains]="true">
+        </ngx-charts-bar-horizontal>
+      </div>
+    </article>
+
+    <article class="chart leaderboard">
+      <h3>Per-user leaderboard</h3>
+      <table>
+        <thead>
+          <tr>
+            <th class="sortable" (click)="setSort('user')">User
+              @if (sortKey() === 'user') { <span class="arrow">{{ sortAsc() ? '▲' : '▼' }}</span> }
+            </th>
+            <th class="sortable num" (click)="setSort('total')">Total Credits
+              @if (sortKey() === 'total') { <span class="arrow">{{ sortAsc() ? '▲' : '▼' }}</span> }
+            </th>
+            <th class="sortable num" (click)="setSort('activeDays')">Active Days
+              @if (sortKey() === 'activeDays') { <span class="arrow">{{ sortAsc() ? '▲' : '▼' }}</span> }
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of leaderboard(); track row.user) {
+            <tr>
+              <td>{{ row.user }}</td>
+              <td class="num">{{ row.total | number:'1.2-2' }}</td>
+              <td class="num">{{ row.activeDays }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </article>
+  </section>
+}
